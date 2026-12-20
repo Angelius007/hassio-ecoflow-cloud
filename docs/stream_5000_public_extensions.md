@@ -1,86 +1,62 @@
 # STREAM 5000 / AC 5000 — public API extensions
 
-This branch builds on `feature/ecoflow-stream-5000`. It does not update
-that branch or the upstream pull request.
-
-Reference: EcoFlow Developer, **STREAM 5000 Series**, 19-page export,
-20 December 2026:
+Based on the official EcoFlow Developer STREAM 5000 Series specification
+(19 pages, exported 20 December 2026):
 https://developer-eu.ecoflow.com/us/document/PP3?id=2115695633708867585
 
-## Existing public functionality
+This branch builds on `feature/ecoflow-stream-5000` without modifying the
+open upstream pull request.
 
-- Six instantaneous electrical measurements and battery state of charge
-  via quota HTTP/MQTT.
-- Backup reserve on/off and level, operating mode, feed-to-grid limit, AC
-  socket switch via MQTT. No private API/protobuf calls.
-- Backup reserve **off** now sends both `backupSocOnOff: false` and
-  `backupSoc: 0` as required by the updated specification (page 6).
-- The public quota normalizer accepts nested fields from newly introduced
-  JSON groups while preserving canonical fields and known key precedence.
+## Device entities
 
-## New on-demand Home Assistant service: historical metrics
+The existing public STREAM 5000 device class in
+`devices/public/stream_5000.py` continues to use the project's shared
+`SensorEntity`, `SwitchEntity`, `MinMaxLevelEntity`, and `DictSelectEntity`
+conventions.
 
-The official endpoint `POST /iot-open/sign/device/quota/data` (PDF pages
-6–12) is now accessible via the **response-only** Home Assistant action:
-`ecoflow_cloud.get_stream_5000_history`.
+- Solar PV power now uses the shared `WattsSensorEntity.with_energy()` helper,
+  which creates a derived Home Assistant energy entity. This integrated
+  reading is an estimate based on available power samples, not the EcoFlow
+  historical energy quota.
+- Disabling backup reserve now sends both `backupSocOnOff: false` and
+  `backupSoc: 0` in the same JSON command, as the documentation specifies.
+- The already-shared `devices/public/data_bridge.py` provides a reusable
+  `normalize_quota()` helper with explicit precedence (nested > dotted >
+  hyphenated), replacing the earlier device-specific parser module.
+- Existing STREAM 5000 read / write entities and command formats are kept.
 
-Input example (Developer Tools > Actions, use YAML mode):
+## Historical data — future shared API work
 
-```yaml
-action: ecoflow_cloud.get_stream_5000_history
-data:
-  device_sn: ES22YOURDEVICE
-  metric: solar_generation
-  begin_time: "2026-12-19 00:00:00"
-  end_time: "2026-12-19 23:59:59"
-response_variable: ecoflow_history
+The updated specification describes seven interval-based metrics accessible
+via `POST /iot-open/sign/device/quota/data` (energy independence, CO2
+impact, energy value, solar generation, load, grid import/export and battery
+energy). The data is not a real-time MQTT quota and requires timestamps and
+the system's main serial number, resolved with
+`GET /iot-open/sign/device/system/main/sn`.
+
+The earlier prototype implemented a STREAM-5000-specific HTTP client,
+service, history parser and lifecycle registration. Those were **removed**
+from this branch to preserve the established integration architecture:
+there is no justification to extend the main integration's startup
+path and generic public API client with a one-device custom service.
+
+An appropriate future implementation would first add a shared, tested HTTP
+POST client method reusable by other EcoFlow products and define how
+time-range results should be requested/exposed (for example reusable
+Home Assistant action or statistics coordinator). It should not present
+interval energy as a lifetime, monotonically increasing entity.
+
+The PDF warns that the battery `extra` category mapping requires
+confirmation before labelling as charge/discharge.
+
+## Tests
+
+`tests/test_stream_5000_data.py` now tests the shared quota normalizer
+from `data_bridge.py`, including a real-life anonymized ES22 payload.
+No other integration files are changed for this device-specific update.
+
+Run the unit tests before deploying:
+
+```bash
+python -m unittest discover -s tests -p test_stream_5000_data.py
 ```
-
-All input times are **UTC**, not local France/Paris clock time. The service
-obtains the system **main serial number** via the documented
-`GET /device/system/main/sn` before making the signed POST.
-
-Supported metric names:
-
-| metric | Interpretation | Unit in sample |
-|---|---|---|
-| `energy_independence` | Energy independence | % |
-| `co2_impact` | CO2 impact (monthly metric code) | g |
-| `energy_value` | Estimated value/earnings | € |
-| `solar_generation` | Solar generation over interval | Wh |
-| `load_energy` | Load energy over interval | Wh |
-| `grid_energy` | Grid import/export over interval | Wh |
-| `battery_energy` | Battery energy over interval | Wh |
-
-The result includes `sn` (resolved main serial), `metric`, `begin_time`,
-`end_time`, and `records`. Each record preserves `index_name`,
-`value`, `unit`, and `extra` as returned by EcoFlow.
-
-**Grid extra**: 1=import, 2=export (PDF page 12).
-**Battery extra**: *not labelled charge/discharge automatically* because
-the same PDF warns that the mapping needs confirmation (page 12).
-No automatic energy-dashboard statistics are created from interval results;
-an interval total should not be misrepresented as a lifetime meter.
-
-`stream_5000_history.py` contains the exact seven official metric codes,
-UTC validation and parser; `tests/test_stream_5000_history.py` tests these.
-
-## Derived solar kWh sensor
-
-The public PV power measurement `sysEnergyStreamReport.pvPwr` also has a
-derived integral energy entity using Home Assistant's standard integration
-sensor. **This is an estimated accumulated value**, not the vendor's
-historical energy counter, and depends on Home Assistant receiving power
-readings. Keep this distinction in mind when comparing with the history API.
-
-## Validation needed before release
-
-1. Confirm real signed HTTP POST succeeds with ES22 and returns historical
-   records for `solar_generation` and `grid_energy`.
-2. Verify UTC day boundaries and response units with the official EcoFlow app.
-3. Compare energy history against the HA derived kWh sensor if enabled.
-4. Only after a known device response, decide how to map battery extras.
-5. Check the service and its response using HA Developer Tools.
-
-No physical operations are performed by this read-only service. The new
-history endpoint has not yet been tested against a real EcoFlow account.
