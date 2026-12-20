@@ -18,7 +18,7 @@ from homeassistant.components.switch import SwitchEntity
 
 from custom_components.ecoflow_cloud.api import EcoflowApiClient
 from custom_components.ecoflow_cloud.devices import BaseDevice, const
-from custom_components.ecoflow_cloud.devices.public.stream_5000_data import normalize_quota
+from custom_components.ecoflow_cloud.devices.public.data_bridge import normalize_quota
 from custom_components.ecoflow_cloud.number import MinMaxLevelEntity
 from custom_components.ecoflow_cloud.select import DictSelectEntity
 from custom_components.ecoflow_cloud.sensor import LevelSensorEntity, StatusSensorEntity, WattsSensorEntity
@@ -27,6 +27,10 @@ from custom_components.ecoflow_cloud.switch import EnabledEntity
 
 class Stream5000(BaseDevice):
     """The STREAM 5000 series using EcoFlow's public API."""
+
+    _LEGACY_QUOTA_GROUPS = frozenset({
+        "sysEnergyStreamReport", "bpBackupConfig", "powerParameterConfig", "devSwitch"
+    })
 
     def _command(self, params: dict[str, Any]) -> dict[str, Any]:
         """Build the documented BKW3 JSON set envelope."""
@@ -43,12 +47,12 @@ class Stream5000(BaseDevice):
 
     def normalize_quota(self, quota: dict[str, Any]) -> dict[str, Any]:
         """Normalize HTTP quota values before they enter the data holder."""
-        return normalize_quota(quota)
+        return normalize_quota(quota, self._LEGACY_QUOTA_GROUPS)
 
     def _prepare_data(self, raw_data: bytes) -> dict[str, Any]:
         """Normalize nested JSON MQTT data into flat dotted keys."""
         raw = super()._prepare_data(raw_data)
-        return {"params": normalize_quota(raw), "raw_data": raw}
+        return {"params": normalize_quota(raw, self._LEGACY_QUOTA_GROUPS), "raw_data": raw}
 
     def sensors(self, client: EcoflowApiClient) -> list[SensorEntity]:
         return [
