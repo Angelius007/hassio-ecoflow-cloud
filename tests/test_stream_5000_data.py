@@ -5,19 +5,23 @@ The pure parser is loaded by file path to avoid importing Home Assistant.
 """
 
 import importlib.util
+from functools import partial
 from pathlib import Path
 import unittest
 
 
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
-    / "custom_components/ecoflow_cloud/devices/public/stream_5000_data.py"
+    / "custom_components/ecoflow_cloud/devices/public/data_bridge.py"
 )
-spec = importlib.util.spec_from_file_location("stream_5000_data", MODULE_PATH)
+spec = importlib.util.spec_from_file_location("data_bridge", MODULE_PATH)
 assert spec is not None and spec.loader is not None
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-normalize_quota = module.normalize_quota
+normalize_quota = partial(
+    module.normalize_quota,
+    legacy_groups=frozenset({"sysEnergyStreamReport", "bpBackupConfig", "powerParameterConfig", "devSwitch"}),
+)
 
 
 class TestStream5000Quota(unittest.TestCase):
