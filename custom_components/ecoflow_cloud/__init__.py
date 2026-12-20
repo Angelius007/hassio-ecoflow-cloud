@@ -335,7 +335,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     coordinator.register(entry.entry_id, api_client)
     await coordinator.async_request_refresh()
 
-    if isinstance(api_client, EcoflowPublicApiClient):
+    if CONF_ACCESS_KEY in entry.data:
         from .stream_5000_service import register_history_service
 
         register_history_service(hass)
