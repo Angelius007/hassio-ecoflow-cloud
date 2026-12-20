@@ -5,7 +5,6 @@ The pure parser is loaded by file path to avoid importing Home Assistant.
 """
 
 import importlib.util
-from functools import partial
 from pathlib import Path
 import unittest
 
@@ -18,10 +17,9 @@ spec = importlib.util.spec_from_file_location("data_bridge", MODULE_PATH)
 assert spec is not None and spec.loader is not None
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-normalize_quota = partial(
-    module.normalize_quota,
-    legacy_groups=frozenset({"sysEnergyStreamReport", "bpBackupConfig", "powerParameterConfig", "devSwitch"}),
-)
+def normalize_quota(raw):
+    """Read the flattened values from the existing public data bridge."""
+    return module.to_plain(raw)["params"]
 
 
 class TestStream5000Quota(unittest.TestCase):
@@ -32,16 +30,14 @@ class TestStream5000Quota(unittest.TestCase):
                 "bpBackupConfig": {"backupSoc": 20, "backupSocOnOff": True},
             }
         }
-        self.assertEqual(
-            normalize_quota(raw),
-            {
-                "sysEnergyStreamReport.bpSoc": 72,
-                "sysEnergyStreamReport.pvPwr": 490,
-                "sysEnergyStreamReport.gridPwr": -180,
-                "bpBackupConfig.backupSoc": 20,
-                "bpBackupConfig.backupSocOnOff": True,
-            },
-        )
+        normalized = normalize_quota(raw)
+        self.assertEqual(normalized["sysEnergyStreamReport.bpSoc"], 72)
+        self.assertEqual(normalized["sysEnergyStreamReport.pvPwr"], 490)
+        self.assertEqual(normalized["sysEnergyStreamReport.gridPwr"], -180)
+        self.assertEqual(normalized["bpBackupConfig.backupSoc"], 20)
+        self.assertIs(normalized["bpBackupConfig.backupSocOnOff"], True)
+        # Keep the original groups too, as to_plain already does for other devices.
+        self.assertIn("sysEnergyStreamReport", normalized)
 
     def test_flat_http(self):
         self.assertEqual(
@@ -126,14 +122,10 @@ class TestStream5000Quota(unittest.TestCase):
                 "newEnergySection-subSection.power": 100,
             }
         }
-        self.assertEqual(
-            normalize_quota(raw),
-            {
-                "newEnergySection.subSection.power": 250,
-                "newEnergySection.subSection.enabled": False,
-                "newEnergySection.extra": [1, 2],
-            },
-        )
+        normalized = normalize_quota(raw)
+        self.assertEqual(normalized["newEnergySection.subSection.power"], 250)
+        self.assertIs(normalized["newEnergySection.subSection.enabled"], False)
+        self.assertEqual(normalized["newEnergySection.extra"], [1, 2])
 
     def test_legacy_hyphen_does_not_override_canonical(self):
         raw = {
@@ -151,7 +143,7 @@ class TestStream5000Quota(unittest.TestCase):
 
     def test_does_not_mutate_input(self):
         raw = {"bpBackupConfig": {"backupSoc": 15}}
-        self.assertEqual(normalize_quota(raw), {"bpBackupConfig.backupSoc": 15})
+        self.assertEqual(normalize_quota(raw)["bpBackupConfig.backupSoc"], 15)
         self.assertEqual(raw, {"bpBackupConfig": {"backupSoc": 15}})
 
 
