@@ -155,27 +155,11 @@ class EcoflowPublicApiClient(EcoflowApiClient):
 
     async def call_api_post(self, endpoint: str, body: dict[str, Any]) -> dict:
         """Send a JSON POST with EcoFlow's sorted, flattened HMAC signature."""
-        import json
-
-        def flatten(data: dict[str, Any], prefix: str = "") -> list[tuple[str, str]]:
-            result: list[tuple[str, str]] = []
-            for key, value in data.items():
-                full_key = f"{prefix}.{key}" if prefix else key
-                if isinstance(value, dict):
-                    result.extend(flatten(value, full_key))
-                elif isinstance(value, list):
-                    for index, item in enumerate(value):
-                        path = f"{full_key}[{index}]"
-                        result.extend(flatten(item, path)) if isinstance(item, dict) else result.append((path, str(item)))
-                else:
-                    # JSON booleans and null must not be encoded as Python True/None.
-                    rendered = json.dumps(value, separators=(",", ":"), ensure_ascii=False) if isinstance(value, (bool, type(None))) else str(value)
-                    result.append((full_key, rendered))
-            return result
+        from ..devices.public.stream_5000_history import flatten_sign_params
 
         self.nonce = str(random.randint(10000, 1000000))
         self.timestamp = str(int(time.time() * 1000))
-        params_str = "&".join(f"{key}={value}" for key, value in sorted(flatten(body)))
+        params_str = flatten_sign_params(body)
         headers = {
             "accessKey": self.access_key,
             "nonce": self.nonce,
