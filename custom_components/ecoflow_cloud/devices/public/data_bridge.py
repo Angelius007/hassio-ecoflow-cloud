@@ -52,3 +52,51 @@ def to_plain(raw_data: dict[str, Any]) -> dict[str, Any]:
     _LOGGER.debug(str(result))
 
     return result
+
+
+def normalize_quota(raw: dict[str, Any], legacy_groups: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """Normalize public API quota formats with deterministic field precedence.
+
+    EcoFlow publishes nested MQTT groups, dotted names and HTTP group-field
+    names. Reuse this helper across public devices when the same shapes occur.
+    """
+    from collections.abc import Mapping
+
+    params = raw.get("params", raw)
+    if not isinstance(params, Mapping):
+        return {}
+
+    nested_groups = {key for key, value in params.items() if isinstance(key, str) and isinstance(value, Mapping)}
+    groups = nested_groups | legacy_groups
+    result: dict[str, Any] = {}
+
+    # Lowest priority: legacy HTTP fields.
+    for key, value in params.items():
+        if isinstance(key, str) and "-" in key:
+            group, field = key.split("-", 1)
+            if group in groups:
+                result[f"{group}.{field}"] = value
+
+    # Explicit dotted fields override legacy HTTP fields.
+    for key, value in params.items():
+        if not isinstance(key, str) or key in nested_groups:
+            continue
+        if "-" in key and key.split("-", 1)[0] in groups:
+            continue
+        result[key] = value
+
+    # Structured MQTT data takes precedence over any flattened counterpart.
+    def flatten(prefix: str, values: Mapping[str, Any]) -> None:
+        for name, value in values.items():
+            if not isinstance(name, str):
+                continue
+            path = f"{prefix}.{name}"
+            if isinstance(value, Mapping):
+                flatten(path, value)
+            else:
+                result[path] = value
+
+    for group in nested_groups:
+        flatten(group, params[group])
+
+    return result
