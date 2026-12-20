@@ -20,9 +20,10 @@ conventions.
   historical energy quota.
 - Disabling backup reserve now sends both `backupSocOnOff: false` and
   `backupSoc: 0` in the same JSON command, as the documentation specifies.
-- The already-shared `devices/public/data_bridge.py` provides a reusable
-  `normalize_quota()` helper with explicit precedence (nested > dotted >
-  hyphenated), replacing the earlier device-specific parser module.
+- The existing `devices/public/data_bridge.py` now handles MQTT nested,
+  canonical dotted and HTTP hyphenated keys in its existing `to_plain()`
+  method (precedence: nested > dotted > hyphenated). There is no separate
+  normalization helper.
 - Existing STREAM 5000 read / write entities and command formats are kept.
 
 ## Historical data — future shared API work
@@ -51,8 +52,8 @@ confirmation before labelling as charge/discharge.
 
 ## Tests
 
-`tests/test_stream_5000_data.py` now tests the shared quota normalizer
-from `data_bridge.py`, including a real-life anonymized ES22 payload.
+`tests/test_stream_5000_data.py` now tests `data_bridge.to_plain()`,
+including a real-life anonymized ES22 payload.
 No other integration files are changed for this device-specific update.
 
 Run the unit tests before deploying:
