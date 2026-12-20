@@ -21,6 +21,36 @@ HISTORY_METRICS: dict[str, str] = {
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
+def flatten_sign_params(payload: dict[str, Any]) -> str:
+    """Canonical JSON parameters for EcoFlow's HMAC-SHA256 header.
+
+    Recursively flatten dictionary keys with dots, then sort by field name.
+    The signing string is not URL-encoded and includes all body fields.
+    """
+    import json
+
+    items: list[tuple[str, str]] = []
+
+    def add(data: Any, prefix: str) -> None:
+        if isinstance(data, dict):
+            for key, value in data.items():
+                add(value, f"{prefix}.{key}" if prefix else str(key))
+        elif isinstance(data, list):
+            for idx, value in enumerate(data):
+                add(value, f"{prefix}[{idx}]")
+        else:
+            value = (
+                json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                if data is None or isinstance(data, bool)
+                else str(data)
+            )
+            items.append((prefix, value))
+
+    add(payload, "")
+    return "&".join(f"{key}={value}" for key, value in sorted(items))
+
+
+
 def history_request(sn: str, metric: str, begin_time: str, end_time: str) -> dict[str, Any]:
     """Build and validate a public quota/data request (timestamps in UTC)."""
     if metric not in HISTORY_METRICS:
