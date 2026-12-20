@@ -30,6 +30,28 @@ class TestStream5000History(unittest.TestCase):
                 self.assertEqual(request["params"]["code"], code)
                 self.assertEqual(request["params"]["beginTime"], "2026-10-01 00:00:00")
 
+    def test_signature_canonicalization(self):
+        request = module.history_request(
+            "ES22TEST0001",
+            "solar_generation",
+            "2026-10-01 00:00:00",
+            "2026-10-01 23:59:59",
+        )
+        self.assertEqual(
+            module.flatten_sign_params(request),
+            "params.beginTime=2026-10-01 00:00:00"
+            "&params.code=BKW3_SYSTEM-Pro_App-SOLAR-PAGE1-PAGE2-SOLAR-ENERGY-FLOW-"
+            "bigvalue_subpage_energy_from_sys-DAY-MASTER_DATA"
+            "&params.endTime=2026-10-01 23:59:59"
+            "&sn=ES22TEST0001",
+        )
+
+    def test_signature_nested_list_and_booleans(self):
+        self.assertEqual(
+            module.flatten_sign_params({"sn": "ES21TEST", "params": {"switch": True, "values": [2, False]}}),
+            "params.switch=true&params.values[0]=2&params.values[1]=false&sn=ES21TEST",
+        )
+
     def test_rejects_unknown_metric(self):
         with self.assertRaises(ValueError):
             module.history_request("ES21TEST", "random", "2026-10-01 00:00:00", "2026-10-02 00:00:00")
