@@ -53,7 +53,7 @@ class Stream5000(BaseDevice):
     def sensors(self, client: EcoflowApiClient) -> list[SensorEntity]:
         return [
             LevelSensorEntity(client, self, "sysEnergyStreamReport.bpSoc", const.STREAM_BATTERY_LEVEL),
-            WattsSensorEntity(client, self, "sysEnergyStreamReport.pvPwr", const.STREAM_POWER_PV_SUM),
+            WattsSensorEntity(client, self, "sysEnergyStreamReport.pvPwr", const.STREAM_POWER_PV_SUM).with_energy(),
             WattsSensorEntity(client, self, "sysEnergyStreamReport.bpPwr", const.STREAM_POWER_BATTERY),
             WattsSensorEntity(client, self, "sysEnergyStreamReport.loadPwr", const.STREAM_GET_SYS_LOAD),
             WattsSensorEntity(client, self, "sysEnergyStreamReport.gridPwr", const.STREAM_POWER_GRID),
