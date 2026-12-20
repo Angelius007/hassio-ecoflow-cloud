@@ -110,6 +110,38 @@ class TestStream5000Quota(unittest.TestCase):
             with self.subTest(order=items):
                 self.assertEqual(normalize_quota(dict(items))["sysEnergyStreamReport.bpSoc"], 14)
 
+    def test_new_public_quota_groups_are_flattened(self):
+        """Forward-compatible with newly published structured JSON groups."""
+        raw = {
+            "params": {
+                "newEnergySection": {
+                    "subSection": {"power": 250, "enabled": False},
+                    "extra": [1, 2],
+                },
+                "newEnergySection.subSection.power": 220,
+                "newEnergySection-subSection.power": 100,
+            }
+        }
+        self.assertEqual(
+            normalize_quota(raw),
+            {
+                "newEnergySection.subSection.power": 250,
+                "newEnergySection.subSection.enabled": False,
+                "newEnergySection.extra": [1, 2],
+            },
+        )
+
+    def test_legacy_hyphen_does_not_override_canonical(self):
+        raw = {
+            "sysEnergyStreamReport.bpSoc": 25,
+            "sysEnergyStreamReport-bpSoc": 12,
+            "unrelated-setting": 42,
+        }
+        self.assertEqual(
+            normalize_quota(raw),
+            {"sysEnergyStreamReport.bpSoc": 25, "unrelated-setting": 42},
+        )
+
     def test_malformed_params(self):
         self.assertEqual(normalize_quota({"params": None}), {})
 
