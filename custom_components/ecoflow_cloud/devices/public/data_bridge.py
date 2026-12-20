@@ -17,6 +17,16 @@ plain_to_status: dict[str, str] = {
 
 status_to_plain = dict((v, k) for (k, v) in plain_to_status.items())
 
+# The BKW3 HTTP quota endpoint uses group-field names while MQTT sends
+# nested groups. Keep these quota names separate from the typeCode aliases
+# in plain_to_status; both are handled by the existing to_plain bridge.
+quota_hyphen_groups = frozenset({
+    "sysEnergyStreamReport",
+    "bpBackupConfig",
+    "powerParameterConfig",
+    "devSwitch",
+})
+
 
 def to_plain(raw_data: dict[str, Any]) -> dict[str, Any]:
     new_params = {}
@@ -41,62 +51,38 @@ def to_plain(raw_data: dict[str, Any]) -> dict[str, Any]:
         if k != "param" and k != "params":
             new_params[f"{prefix}{k}"] = v
 
+    # Normalize all the public quota representations in the same bridge.
+    # An accumulated diagnostic can contain different timestamps for
+    # group-field, group.field and group: {field: ...} values.
+    nested_groups = {k for k, v in new_params.items() if isinstance(v, dict)}
     new_params2 = {}
-    for k, v in new_params.items():
-        new_params2[k] = v
-        if isinstance(v, dict):
-            for k2, v2 in v.items():
-                new_params2[f"{k}.{k2}"] = v2
+
+    # HTTP hyphen keys are the lowest priority, preserving unrelated names.
+    for key, value in new_params.items():
+        if "-" not in key:
+            continue
+        group, field = key.split("-", 1)
+        if group in quota_hyphen_groups or group in nested_groups:
+            new_params2[f"{group}.{field}"] = value
+
+    # Canonical dotted keys override hyphenated values.
+    for key, value in new_params.items():
+        if "-" in key and key.split("-", 1)[0] in quota_hyphen_groups | nested_groups:
+            continue
+        new_params2[key] = value
+
+    # Structured MQTT data has the highest priority.
+    def flatten(prefix: str, values: dict[str, Any]) -> None:
+        for key, value in values.items():
+            name = f"{prefix}.{key}"
+            if isinstance(value, dict):
+                flatten(name, value)
+            else:
+                new_params2[name] = value
+
+    for key in nested_groups:
+        flatten(key, new_params[key])
 
     result = {"params": new_params2, "raw_data": raw_data}
     _LOGGER.debug(str(result))
-
-    return result
-
-
-def normalize_quota(raw: dict[str, Any], legacy_groups: frozenset[str] = frozenset()) -> dict[str, Any]:
-    """Normalize public API quota formats with deterministic field precedence.
-
-    EcoFlow publishes nested MQTT groups, dotted names and HTTP group-field
-    names. Reuse this helper across public devices when the same shapes occur.
-    """
-    from collections.abc import Mapping
-
-    params = raw.get("params", raw)
-    if not isinstance(params, Mapping):
-        return {}
-
-    nested_groups = {key for key, value in params.items() if isinstance(key, str) and isinstance(value, Mapping)}
-    groups = nested_groups | legacy_groups
-    result: dict[str, Any] = {}
-
-    # Lowest priority: legacy HTTP fields.
-    for key, value in params.items():
-        if isinstance(key, str) and "-" in key:
-            group, field = key.split("-", 1)
-            if group in groups:
-                result[f"{group}.{field}"] = value
-
-    # Explicit dotted fields override legacy HTTP fields.
-    for key, value in params.items():
-        if not isinstance(key, str) or key in nested_groups:
-            continue
-        if "-" in key and key.split("-", 1)[0] in groups:
-            continue
-        result[key] = value
-
-    # Structured MQTT data takes precedence over any flattened counterpart.
-    def flatten(prefix: str, values: Mapping[str, Any]) -> None:
-        for name, value in values.items():
-            if not isinstance(name, str):
-                continue
-            path = f"{prefix}.{name}"
-            if isinstance(value, Mapping):
-                flatten(path, value)
-            else:
-                result[path] = value
-
-    for group in nested_groups:
-        flatten(group, params[group])
-
     return result
