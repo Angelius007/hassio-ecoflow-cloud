@@ -118,62 +118,6 @@ class EcoflowPublicApiClient(EcoflowApiClient):
             )
             return json_resp
 
-    async def stream_5000_main_sn(self, device_sn: str) -> str:
-        """Resolve the system's main device through the official Open API.
-
-        The STREAM 5000 may manage an entire set of older STREAM AC devices.
-        Do not guess the main unit based on the serial prefix.
-        """
-        if not device_sn.startswith(("ES21", "ES22")):
-            raise ValueError("A STREAM 5000 series serial is required")
-        result = await self.call_api("/device/system/main/sn", {"sn": device_sn})
-        main_sn = result.get("data", {}).get("sn")
-        if not isinstance(main_sn, str) or not main_sn:
-            raise ValueError("No main STREAM 5000 serial returned by EcoFlow")
-        return main_sn
-
-    async def stream_5000_history(
-        self, device_sn: str, metric: str, begin_time: str, end_time: str
-    ) -> dict[str, Any]:
-        """Get historical system metrics via signed public HTTP POST.
-
-        Parameters are UTC timestamps in the format yyyy-MM-dd HH:mm:ss.
-        The device serial is resolved to the system's main serial first.
-        """
-        from ..devices.public.stream_5000_history import history_records, history_request
-
-        main_sn = await self.stream_5000_main_sn(device_sn)
-        body = history_request(main_sn, metric, begin_time, end_time)
-        response = await self.call_api_post("/device/quota/data", body)
-        return {
-            "sn": main_sn,
-            "metric": metric,
-            "begin_time": begin_time,
-            "end_time": end_time,
-            "records": history_records(response),
-        }
-
-    async def call_api_post(self, endpoint: str, body: dict[str, Any]) -> dict:
-        """Send a JSON POST with EcoFlow's sorted, flattened HMAC signature."""
-        from ..devices.public.stream_5000_history import flatten_sign_params
-
-        self.nonce = str(random.randint(10000, 1000000))
-        self.timestamp = str(int(time.time() * 1000))
-        params_str = flatten_sign_params(body)
-        headers = {
-            "accessKey": self.access_key,
-            "nonce": self.nonce,
-            "timestamp": self.timestamp,
-            "sign": self.__gen_sign(params_str),
-        }
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                f"https://{self.api_domain}/iot-open/sign{endpoint}",
-                headers=headers,
-                json=body,
-            ) as response:
-                return await self._get_json_response(response)
-
     def _create_device_info(
         self, device_sn: str, device_name: str, device_type: str, status: int = -1
     ) -> EcoflowDeviceInfo:
