@@ -65,7 +65,7 @@ class Stream5000(BaseDevice):
         return [
             EnabledEntity(
                 client, self, "bpBackupConfig.backupSocOnOff", "Backup Reserve",
-                lambda value: self._command({"bpBackupConfig": {"backupSocOnOff": bool(value)}}),
+                lambda value: self._command({"bpBackupConfig": {"backupSocOnOff": bool(value), **({} if value else {"backupSoc": 0})}}),
                 enableValue=True, disableValue=False,
             ),
             EnabledEntity(
