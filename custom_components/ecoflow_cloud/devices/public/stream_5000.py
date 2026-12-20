@@ -42,8 +42,6 @@ class Stream5000(BaseDevice):
             "params": params,
         }
 
-    def _prepare_data(self, raw_data: bytes) -> dict[str, Any]:
-        return to_plain(super()._prepare_data(raw_data))
 
     def sensors(self, client: EcoflowApiClient) -> list[SensorEntity]:
         return [
@@ -100,3 +98,6 @@ class Stream5000(BaseDevice):
                 lambda value: self._command({"workMode": value}),
             ),
         ]
+
+    def _prepare_data(self, raw_data: bytes) -> dict[str, Any]:
+        return to_plain(super()._prepare_data(raw_data))
