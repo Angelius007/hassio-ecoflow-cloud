@@ -3529,7 +3529,7 @@
 
 *Sensors*
 - Battery Level
-- Power PV Sum
+- Power PV Sum (energy:  _[Device Name]_ Energy PV Sum)
 - Power Battery
 - Power Sys Load
 - Power Grid
@@ -3554,7 +3554,7 @@
 
 *Sensors*
 - Battery Level
-- Power PV Sum
+- Power PV Sum (energy:  _[Device Name]_ Energy PV Sum)
 - Power Battery
 - Power Sys Load
 - Power Grid
