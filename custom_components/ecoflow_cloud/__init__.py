@@ -335,6 +335,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     coordinator.register(entry.entry_id, api_client)
     await coordinator.async_request_refresh()
 
+    if isinstance(api_client, EcoflowPublicApiClient):
+        from .stream_5000_service import register_history_service
+
+        register_history_service(hass)
+
     entry.async_on_unload(entry.add_update_listener(update_listener))
 
     return True
@@ -353,6 +358,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
 
     client = hass.data[ECOFLOW_DOMAIN].pop(entry.entry_id)
     client.stop()
+    from .stream_5000_service import unregister_history_service_if_unused
+
+    unregister_history_service_if_unused(hass)
     return True
 
 
