@@ -65,4 +65,5 @@ def unregister_history_service_if_unused(hass: HomeAssistant) -> None:
         isinstance(client, EcoflowPublicApiClient)
         for client in hass.data.get(ECOFLOW_DOMAIN, {}).values()
     ):
-        hass.services.async_remove(ECOFLOW_DOMAIN, SERVICE_NAME)
+        if hass.services.has_service(ECOFLOW_DOMAIN, SERVICE_NAME):
+            hass.services.async_remove(ECOFLOW_DOMAIN, SERVICE_NAME)
