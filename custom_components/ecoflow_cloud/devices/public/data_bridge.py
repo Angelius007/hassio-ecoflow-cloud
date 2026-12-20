@@ -39,11 +39,11 @@ def to_plain(raw_data: dict[str, Any]) -> dict[str, Any]:
     else:
         prefix += ""
 
-    if "param" in raw_data:
+    if isinstance(raw_data.get("param"), dict):
         for k, v in raw_data["param"].items():
             new_params[f"{prefix}{k}"] = v
 
-    if "params" in raw_data:
+    if isinstance(raw_data.get("params"), dict):
         for k, v in raw_data["params"].items():
             new_params[f"{prefix}{k}"] = v
 
